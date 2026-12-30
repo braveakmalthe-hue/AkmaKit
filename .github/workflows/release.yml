@@ -1,0 +1,141 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build and draft release (${{ matrix.label }})
+    runs-on: ${{ matrix.platform }}
+    timeout-minutes: 90
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Linux
+            platform: ubuntu-22.04
+            args: ''
+            rust_target: ''
+          - label: Windows
+            platform: windows-latest
+            args: ''
+            rust_target: ''
+          - label: macOS Apple Silicon
+            platform: macos-latest
+            args: --target aarch64-apple-darwin
+            rust_target: aarch64-apple-darwin
+          - label: macOS Intel
+            platform: macos-latest
+            args: --target x86_64-apple-darwin
+            rust_target: x86_64-apple-darwin
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Detect Tauri scaffold
+        id: detect
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          has_scaffold=false
+          if [ -f "src-tauri/Cargo.toml" ] && [ -f "src-tauri/tauri.conf.json" ]; then
+            has_scaffold=true
+          fi
+          echo "has_scaffold=${has_scaffold}" >> "$GITHUB_OUTPUT"
+
+          frontend_dir=""
+          if [ -f "package.json" ]; then
+            frontend_dir="."
+          elif [ -f "frontend/package.json" ]; then
+            frontend_dir="frontend"
+          fi
+          echo "frontend_dir=${frontend_dir}" >> "$GITHUB_OUTPUT"
+
+          if [ "$has_scaffold" = "true" ]; then
+            echo "Tauri scaffold detected. The release build can run."
+          else
+            echo "Tauri scaffold is not present yet."
+            echo "Expected src-tauri/Cargo.toml and src-tauri/tauri.conf.json."
+            echo "Skipping the release build until the Phase 2 Tauri 2 scaffold is added."
+          fi
+
+      - name: Report missing Tauri scaffold
+        if: steps.detect.outputs.has_scaffold != 'true'
+        shell: bash
+        run: echo "::notice title=Release build skipped::The Tauri 2 scaffold does not exist yet. No draft release was created."
+
+      - name: Set up Node.js
+        if: steps.detect.outputs.has_scaffold == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: lts/*
+
+      - name: Set up Rust
+        if: steps.detect.outputs.has_scaffold == 'true'
+        uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2.0.2
+        with:
+          toolchain: stable
+          target: ${{ matrix.rust_target }}
+          build-warnings: ''
+
+      - name: Install Linux dependencies
+        if: matrix.platform == 'ubuntu-22.04' && steps.detect.outputs.has_scaffold == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            curl \
+            file \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libssl-dev \
+            libwebkit2gtk-4.1-dev \
+            libxdo-dev \
+            patchelf \
+            wget
+
+      - name: Install frontend dependencies
+        if: steps.detect.outputs.has_scaffold == 'true' && steps.detect.outputs.frontend_dir != ''
+        shell: bash
+        working-directory: ${{ steps.detect.outputs.frontend_dir }}
+        run: |
+          set -euo pipefail
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Build and upload draft release assets
+        if: steps.detect.outputs.has_scaffold == 'true'
+        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # action-v1.0.1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          # Must match the tag that triggered this workflow, for example v0.1.0.
+          tagName: ${{ github.ref_name }}
+          releaseName: AkmaKit Desktop ${{ github.ref_name }}
+          releaseBody: |
+            Draft release for AkmaKit Desktop ${{ github.ref_name }}.
+            Review the assets before publishing this release.
+          releaseDraft: true
+          prerelease: false
+          generateReleaseNotes: true
+          retryAttempts: 2
+          args: ${{ matrix.args }}
+          # Bundle formats are defined by the future src-tauri/tauri.conf.json.
+          # Code signing and notarization are not configured in this phase.
