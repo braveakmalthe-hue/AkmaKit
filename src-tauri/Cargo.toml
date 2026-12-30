@@ -1,0 +1,25 @@
+[package]
+name = "akmakit"
+version = "0.1.0"
+description = "AkmaKit Desktop - Everything you need. One toolkit."
+authors = ["AkmaKit contributors"]
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/braveakmalthe-hue/AkmaKit"
+default-run = "akmakit"
+
+[lib]
+name = "akmakit_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+tauri = { version = "2", features = [] }
+tokio = { version = "1", features = ["sync"] }
+
+[dev-dependencies]
+serde_json = "1"
+tauri = { version = "2", features = ["test"] }

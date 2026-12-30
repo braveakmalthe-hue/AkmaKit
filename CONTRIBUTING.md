@@ -4,7 +4,7 @@ Thank you for your interest in AkmaKit. Please read `AGENTS.md` before making ch
 
 ## Project status
 
-AkmaKit is in early development. The repository foundation and GitHub Actions workflows are in place. The Tauri 2 desktop scaffold, Rust backend and React frontend do not exist yet. Development setup instructions will be added with the scaffold in Phase 2.
+AkmaKit is in early development. The initial Tauri 2 desktop scaffold exists, with a React 19 frontend, a Rust backend, a Tauri IPC demonstration and GitHub Actions workflows. Toolchain detection, installation and management features are planned for later phases.
 
 ## Ground rules
 
@@ -12,8 +12,9 @@ AkmaKit is in early development. The repository foundation and GitHub Actions wo
 - Do not add fake implementations or placeholder success responses.
 - Do not commit secrets, tokens, signing certificates or credentials.
 - Do not add generated build output or dependency directories.
-- Run the relevant checks when the application scaffold exists. CI will run available frontend and Rust checks automatically.
+- Run the relevant checks before opening a pull request. See `README.md` for frontend and Rust commands. CI runs lint, typecheck, frontend build, Rust formatting, Clippy and tests automatically.
 - Do not make a release public automatically. Release workflows must create draft releases only.
+- Do not add broad Tauri permissions. Keep capabilities minimal and review any plugin before adding it.
 - Respect the MIT license and the licenses of third-party dependencies.
 
 ## Reporting problems
