@@ -8,11 +8,12 @@ The initial focus is Android development tooling without requiring Android Studi
 
 ## Current development status
 
-AkmaKit is under active development. The desktop foundation and read-only system detection are in place, but it is not yet a finished toolchain manager.
+AkmaKit is under active development. The desktop foundation, read-only system detection and reusable backend infrastructure are in place, but it is not yet a finished toolchain manager.
 
 - **Phase 1 — Repository foundation:** complete. The repository has project instructions, a license, ignore rules, contribution notes and GitHub Actions workflows.
 - **Phase 2 — Desktop application foundation:** complete. The Tauri 2 desktop shell, Rust backend, React 19 frontend and native IPC are in place.
 - **Phase 3 — System detection:** complete. Read-only detection reports the operating system, Linux distribution, architecture, desktop session, shell, environment, Java installations, Android SDK locations, `adb` and `fastboot`.
+- **Phase 4 — Core backend infrastructure:** complete. Typed errors, safe process execution, streaming downloads, SHA-256 verification, manifest validation, cancellation, progress and safe filesystem helpers are ready for future installers.
 
 Implemented:
 
@@ -23,6 +24,7 @@ Implemented:
 - Async Rust commands `get_app_info` and `get_system_report`, called from the frontend over Tauri IPC
 - Dashboard and Diagnostics system views with loading, detected, unavailable and refresh states
 - Read-only detection with mockable filesystem, environment and process boundaries
+- Core backend infrastructure with typed errors, safe filesystem helpers, process timeout and cancellation, streaming downloads, SHA-256 verification and versioned manifest validation
 - Minimal Tauri capability with no filesystem, shell or process permissions
 - CI checks and Linux, Windows, macOS and draft-release workflows
 
@@ -32,13 +34,13 @@ Not implemented yet:
 - Android SDK downloads or package management
 - Environment variable or shell configuration changes
 - Device checks, repair actions, activity logs and history
-- Installation manifests and checksum verification
+- Production toolchain manifests and installer workflows
 - Code signing and notarization
 
 ## Technology stack
 
 - **Desktop shell:** Tauri 2
-- **Backend:** Rust, Tokio and Serde
+- **Backend:** Rust, Tokio, Serde, Reqwest, SHA-256 (`sha2`), TOML and URL parsing
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS, shadcn/ui-style components and Lucide icons
 - **Package manager:** npm, with a lockfile in `frontend/`
 - **CI/CD:** GitHub Actions, `tauri-apps/tauri-action` and draft GitHub releases
@@ -108,7 +110,7 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test --all-targets
 ```
 
-The Rust tests include Tauri mock-runtime IPC tests for `get_app_info` and `get_system_report`, plus deterministic detection tests with mocked filesystem, environment and process inputs. The tests do not depend on tools installed on the host.
+The Rust tests include Tauri mock-runtime IPC tests for `get_app_info` and `get_system_report`, deterministic detection tests with mocked filesystem, environment and process inputs, and core infrastructure tests using local HTTP test servers and managed temporary directories. The tests do not download real toolchains or depend on tools installed on the host.
 
 ## Build instructions
 
@@ -152,10 +154,29 @@ Detected data includes:
 
 Known detection limitations:
 
-- Version commands have no timeout yet; the process abstraction is in place for a later timeout or cancellation step.
+- Phase 3 detection still uses its own simple version-command runner without timeouts. The new core process layer supports timeouts and cancellation for future installers.
 - Desktop environment detection applies to Linux only. Other platforms report unknown fields instead of guessing.
 - Windows and macOS detection logic is covered by mocked tests and CI builds, not by runtime testing on those systems in this milestone.
 - Common-installation scanning checks a small set of standard directories and does not search the whole disk.
+
+## Core backend infrastructure
+
+Phase 4 adds reusable modules under `src-tauri/src/core/`. They are internal building blocks for later installer milestones. No new Tauri commands or frontend features are exposed yet.
+
+- **Typed errors (`error.rs`):** `AppError` categories cover network, filesystem, permission, validation, process, cancellation, integrity and internal failures. Errors carry stable codes, readable messages, an optional preserved source and a serializable payload for Tauri IPC. Network errors strip URLs before recording causes.
+- **Cancellation and progress (`cancellation.rs`, `progress.rs`):** `CancellationToken` works across async tasks. `ProgressReporter` receives started, progress, completed, cancelled and failed updates with byte counts and optional totals.
+- **Process execution (`process.rs`):** `CommandSpec` stores an executable path and an argument array, never a shell string. `execute` captures stdout, stderr and exit status, applies optional timeouts and cancellation, and reports missing executables or permission failures as typed errors.
+- **Downloads (`download.rs`):** `DownloadService` streams HTTP or HTTPS responses to a staged file, reports bytes and content length when available, handles unknown length, interruption and timeouts, supports cancellation, validates URLs and rejects credentials. It never overwrites an existing destination and cleans up staged files after failure, cancellation or mismatch. URLs in errors never include credentials or query tokens.
+- **Integrity (`checksum.rs`):** SHA-256 hashing streams files in chunks. `Sha256Checksum` validates the 64-character hexadecimal format. Comparison is constant time and mismatches return an integrity error. A download is marked verified only when a trusted expected checksum is supplied and matches.
+- **Manifests (`manifest.rs`):** JSON and TOML documents use a versioned `ToolManifest` model with `schema_version = 1`, required tool fields and artifact entries for version, OS, architecture, URL and SHA-256 checksum. Validation rejects unsupported schema versions, bad identifiers, bad version strings, invalid or insecure URLs, bad checksums, duplicate targets and zero sizes. Test fixtures only; no production toolchain manifests exist yet.
+- **Filesystem (`filesystem.rs`):** Relative path validation rejects traversal and absolute paths. `resolve_within` also blocks symlink escapes. `StagedFile` and `ManagedTempDir` clean up only their own temporary files. File placement uses a no-overwrite hard link where supported, with a checked rename fallback.
+
+Remaining Phase 4 limitations:
+
+- No installer workflow uses these modules yet. JDK and Android SDK installation stay in later phases.
+- Downloads use the platform TLS stack through Reqwest; certificate verification is never disabled.
+- Process timeouts and cancellation apply to the new async process API. Phase 3 detection keeps its existing synchronous runner.
+- Manifest parsing validates structure and metadata only. Signature verification is not implemented.
 
 ## Continuous integration and builds
 
@@ -203,6 +224,7 @@ The Linux, Windows and macOS build workflows run on their matching GitHub Action
 │   ├── icons/               Application icons
 │   ├── src/
 │   │   ├── commands/        Registered Tauri commands
+│   │   ├── core/            Errors, process, download, checksum, manifest and filesystem helpers
 │   │   ├── detection/       Read-only OS, shell, environment, Java, SDK and tool detection
 │   │   ├── lib.rs
 │   │   └── main.rs
@@ -222,8 +244,8 @@ The Linux, Windows and macOS build workflows run on their matching GitHub Action
 1. Repository foundation — complete
 2. Desktop application foundation — complete
 3. System detection — complete
-4. Core backend infrastructure — next
-5. JDK management
+4. Core backend infrastructure — complete
+5. JDK management — next
 6. Android SDK management
 7. Environment management
 8. Core UI for install, SDK and environment workflows

@@ -1,4 +1,5 @@
 mod commands;
+pub mod core;
 pub mod detection;
 
 pub fn run() {
