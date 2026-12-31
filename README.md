@@ -8,28 +8,31 @@ The initial focus is Android development tooling without requiring Android Studi
 
 ## Current development status
 
-The initial application scaffold is under development. It is a working desktop foundation, not a finished toolchain manager.
+AkmaKit is under active development. The desktop foundation and read-only system detection are in place, but it is not yet a finished toolchain manager.
 
 - **Phase 1 — Repository foundation:** complete. The repository has project instructions, a license, ignore rules, contribution notes and GitHub Actions workflows.
-- **Phase 2 — Desktop application foundation:** in progress. The Tauri 2 desktop shell, Rust backend, React 19 frontend and native IPC demonstration are in place.
+- **Phase 2 — Desktop application foundation:** complete. The Tauri 2 desktop shell, Rust backend, React 19 frontend and native IPC are in place.
+- **Phase 3 — System detection:** complete. Read-only detection reports the operating system, Linux distribution, architecture, desktop session, shell, environment, Java installations, Android SDK locations, `adb` and `fastboot`.
 
-Implemented in the scaffold:
+Implemented:
 
 - Tauri 2 desktop window with a React 19 and TypeScript frontend
-- Eight navigation areas with clear placeholder content
+- Eight navigation areas with clear placeholder content where features are still planned
 - Light, dark and system themes
 - Responsive sidebar layout with a header status area
-- One async Rust command, `get_app_info`, called from the frontend over Tauri IPC
+- Async Rust commands `get_app_info` and `get_system_report`, called from the frontend over Tauri IPC
+- Dashboard and Diagnostics system views with loading, detected, unavailable and refresh states
+- Read-only detection with mockable filesystem, environment and process boundaries
 - Minimal Tauri capability with no filesystem, shell or process permissions
 - CI checks and Linux, Windows, macOS and draft-release workflows
 
 Not implemented yet:
 
-- System, JDK, Android SDK, `adb` or `fastboot` detection
 - Toolchain installation, updates or removal
 - Android SDK downloads or package management
 - Environment variable or shell configuration changes
-- Device checks, diagnostics and activity logs
+- Device checks, repair actions, activity logs and history
+- Installation manifests and checksum verification
 - Code signing and notarization
 
 ## Technology stack
@@ -105,7 +108,7 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test --all-targets
 ```
 
-The Rust tests include a Tauri mock-runtime IPC test for `get_app_info`.
+The Rust tests include Tauri mock-runtime IPC tests for `get_app_info` and `get_system_report`, plus deterministic detection tests with mocked filesystem, environment and process inputs. The tests do not depend on tools installed on the host.
 
 ## Build instructions
 
@@ -130,6 +133,29 @@ Signing and notarization are not configured. Android SDK components are not bund
 The main window uses the `default` capability in `src-tauri/capabilities/default.json`, which grants only `core:default`. The application does not include filesystem, shell or process plugins. A Content Security Policy is set in `src-tauri/tauri.conf.json`.
 
 `get_app_info` is defined in `src-tauri/src/commands/app_info.rs` and registered in `src-tauri/src/lib.rs`. It returns the application name and version from Tauri package metadata. The frontend calls it through `@tauri-apps/api/core` in `frontend/src/hooks/use-app-info.ts`. The Dashboard and Settings pages show the returned values and connection state. The header shows whether the native bridge is connected.
+
+`get_system_report` is defined in `src-tauri/src/commands/system_detection.rs`. It runs the read-only detection modules in `src-tauri/src/detection/` on a blocking worker thread and returns a structured `SystemReport`. The frontend calls it through `@tauri-apps/api/core` in `frontend/src/hooks/use-system-report.ts`. The Dashboard, Diagnostics and Environment Manager pages show the results and provide a refresh button.
+
+## System detection
+
+Detection is read-only. It reads files and environment variables and runs only fixed version commands such as `java -version`, `adb version`, `fastboot --version`, `sw_vers -productVersion` and `cmd /C ver`. It does not use `sudo`, install tools, download files, change PATH or edit shell configuration. No shell command strings are built from user input.
+
+Detected data includes:
+
+- **Operating system:** Linux, Windows or macOS; OS version where available; Linux distribution from `os-release`; CPU architecture; kernel version on Linux
+- **Desktop session:** `XDG_CURRENT_DESKTOP`, `DESKTOP_SESSION`, `XDG_SESSION_TYPE`, Wayland and X11 display variables on Linux
+- **Shell:** `SHELL`, `/etc/passwd` fallback on Unix, and `COMSPEC` on Windows
+- **Java:** `JAVA_HOME`, `java` on PATH and common JDK directories, with parsed version and major version
+- **Android SDK:** `ANDROID_HOME` as the primary variable, `ANDROID_SDK_ROOT` for compatibility, and common SDK paths, with platform-tools, cmdline-tools, platforms and build-tools contents
+- **Platform tools:** `adb` and `fastboot` from PATH and detected Android SDKs, with parsed versions
+- **Environment:** whitelisted `JAVA_HOME`, `ANDROID_HOME` and `ANDROID_SDK_ROOT` values plus a PATH summary; unrelated environment values and secrets are never exposed
+
+Known detection limitations:
+
+- Version commands have no timeout yet; the process abstraction is in place for a later timeout or cancellation step.
+- Desktop environment detection applies to Linux only. Other platforms report unknown fields instead of guessing.
+- Windows and macOS detection logic is covered by mocked tests and CI builds, not by runtime testing on those systems in this milestone.
+- Common-installation scanning checks a small set of standard directories and does not search the whole disk.
 
 ## Continuous integration and builds
 
@@ -161,10 +187,10 @@ The Linux, Windows and macOS build workflows run on their matching GitHub Action
 ├── frontend/                React 19, TypeScript and Vite application
 │   ├── public/              Static frontend assets
 │   ├── src/
-│   │   ├── components/      Layout, theme and shadcn/ui-style components
-│   │   ├── hooks/           App info and theme hooks
+│   │   ├── components/      Layout, theme, detection and shadcn/ui-style components
+│   │   ├── hooks/           App info, system report and theme hooks
 │   │   ├── lib/             Navigation data and class helpers
-│   │   ├── pages/           Eight initial application pages
+│   │   ├── pages/           Eight application pages
 │   │   ├── types/           Shared TypeScript types
 │   │   ├── App.tsx
 │   │   ├── index.css        Tailwind CSS and theme tokens
@@ -177,6 +203,7 @@ The Linux, Windows and macOS build workflows run on their matching GitHub Action
 │   ├── icons/               Application icons
 │   ├── src/
 │   │   ├── commands/        Registered Tauri commands
+│   │   ├── detection/       Read-only OS, shell, environment, Java, SDK and tool detection
 │   │   ├── lib.rs
 │   │   └── main.rs
 │   ├── Cargo.toml
@@ -193,9 +220,9 @@ The Linux, Windows and macOS build workflows run on their matching GitHub Action
 ## Roadmap overview
 
 1. Repository foundation — complete
-2. Desktop application foundation — current phase
-3. System detection
-4. Core backend infrastructure
+2. Desktop application foundation — complete
+3. System detection — complete
+4. Core backend infrastructure — next
 5. JDK management
 6. Android SDK management
 7. Environment management

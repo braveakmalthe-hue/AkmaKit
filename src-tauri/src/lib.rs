@@ -1,8 +1,12 @@
 mod commands;
+pub mod detection;
 
 pub fn run() {
     let result = tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![commands::app_info::get_app_info])
+        .invoke_handler(tauri::generate_handler![
+            commands::app_info::get_app_info,
+            commands::system_detection::get_system_report
+        ])
         .run(tauri::generate_context!());
 
     if let Err(error) = result {

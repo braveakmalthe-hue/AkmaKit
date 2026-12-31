@@ -4,7 +4,7 @@ Thank you for your interest in AkmaKit. Please read `AGENTS.md` before making ch
 
 ## Project status
 
-AkmaKit is in early development. The initial Tauri 2 desktop scaffold exists, with a React 19 frontend, a Rust backend, a Tauri IPC demonstration and GitHub Actions workflows. Toolchain detection, installation and management features are planned for later phases.
+AkmaKit is in early development. The Tauri 2 desktop scaffold exists, with a React 19 frontend, a Rust backend, Tauri IPC commands and GitHub Actions workflows. Read-only system detection is implemented. Toolchain installation, environment changes and management features are planned for later phases.
 
 ## Ground rules
 

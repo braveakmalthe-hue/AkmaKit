@@ -1,7 +1,10 @@
-import { ListChecks } from "lucide-react";
+import { ListChecks, Loader2 } from "lucide-react";
 import { PlanningNotice } from "@/components/planning-notice";
+import { RefreshDetectionButton } from "@/components/system/detection-methods";
+import { EnvironmentSummary } from "@/components/system/environment-summary";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import type { SystemReportState } from "@/types/system-report";
 
 const VARIABLES = [
   {
@@ -41,13 +44,70 @@ const SAFETY_RULES = [
   "Never modify shell startup files without approval.",
 ];
 
-export function EnvironmentManagerPage() {
+export function EnvironmentManagerPage({ report }: { report: SystemReportState }) {
+  const data = report.data;
+  const statusBadge =
+    report.status === "ready" ? (
+      <Badge variant="success">Detected</Badge>
+    ) : report.status === "loading" ? (
+      <Badge variant="secondary">Detecting</Badge>
+    ) : (
+      <Badge variant="destructive">Unavailable</Badge>
+    );
+
   return (
     <div className="space-y-6">
-      <PlanningNotice title="Read-only in this phase">
-        AkmaKit cannot inspect or modify environment variables, PATH, or shell files in this
-        milestone. These cards describe the planned behavior.
+      <PlanningNotice title="Environment changes are still planned">
+        AkmaKit can inspect the relevant environment variables below, but it is read-only in this
+        milestone. It does not change variables, PATH or shell files.
       </PlanningNotice>
+
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <CardTitle>Detected configuration</CardTitle>
+              <CardDescription className="mt-1.5">
+                Read-only snapshot of toolchain variables and PATH from the Rust backend.
+              </CardDescription>
+            </div>
+            <div className="flex items-center gap-2">
+              {statusBadge}
+              <RefreshDetectionButton
+                refreshing={report.refreshing}
+                onRefresh={report.refresh}
+                disabled={report.status === "loading"}
+              />
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {report.status === "loading" && (
+            <div className="flex items-center gap-2.5 rounded-lg bg-muted/50 px-3 py-4 text-sm text-muted-foreground">
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              Detecting environment configuration…
+            </div>
+          )}
+
+          {report.status === "error" && (
+            <div className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-3 text-sm">
+              <p className="font-medium text-destructive">System detection is unavailable.</p>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                Open the AkmaKit desktop window to reach the Rust backend.
+              </p>
+              {report.error && (
+                <p className="mt-2 break-words font-mono text-[11px] text-muted-foreground">
+                  {report.error}
+                </p>
+              )}
+            </div>
+          )}
+
+          {report.status === "ready" && data && (
+            <EnvironmentSummary environment={data.environment} />
+          )}
+        </CardContent>
+      </Card>
 
       <div className="grid gap-4 lg:grid-cols-3">
         {VARIABLES.map((variable) => (
@@ -55,7 +115,7 @@ export function EnvironmentManagerPage() {
             <CardHeader>
               <div className="flex items-start justify-between gap-3">
                 <CardTitle className="font-mono text-sm">{variable.name}</CardTitle>
-                <Badge variant="secondary">Planned</Badge>
+                <Badge variant="secondary">Changes planned</Badge>
               </div>
               <CardDescription>{variable.description}</CardDescription>
             </CardHeader>
